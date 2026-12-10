@@ -39,6 +39,19 @@ Other launch configurations: **Run automated tests**, **Batch analysis**.
 * Copy slides into `data/public/` — they are registered automatically at start-up.
 * Administrators can register a server path or an S3 object (Administration → Import sources).
 
+### The course dataset (Leica GT450 DICOM)
+
+The slide supplied for the course is one DICOM instance (`image-nrkL5Yfr.dcm`, 163 825 × 53 638
+pixels, 40×, 0.264 µm/pixel) that holds **only the full-resolution level**. Showing it zoomed out
+would mean decoding the whole 8.8-gigapixel image, so it is converted once into a pyramidal TIFF:
+
+```powershell
+.venv\Scripts\python prepare_slide.py "C:\path\to\image-nrkL5Yfr.dcm" --output data\dataset\course-dataset-GT450-40x.tif
+```
+(or VS Code → Run and Debug → **Prepare dataset slide**). It takes a few minutes and writes levels
+at 1×, 4×, 16×, 64× and 256×. The output holds pixels and pixel size only, no DICOM header.
+`data/dataset/` is registered at start-up and is never committed or put in the public demo.
+
 Public test data: [OpenSlide test data](https://openslide.cs.cmu.edu/download/openslide-testdata/),
 [CAMELYON16/17](https://camelyon17.grand-challenge.org/), [TCGA via GDC](https://portal.gdc.cancer.gov/).
 Never use identifiable patient slides outside the approved hospital environment.

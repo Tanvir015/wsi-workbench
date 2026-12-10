@@ -76,8 +76,10 @@ def init_db(path):
             db.execute("""INSERT INTO slides VALUES ('public-sample', ?, ?)
                        ON CONFLICT(id) DO UPDATE SET path=excluded.path, name=excluded.name""",
                        ("CMU-1 breast tissue, H&E (public)", str(PUBLIC_SAMPLE)))
-        # Public slides shipped in samples/ or dropped into data/public are registered automatically.
-        for folder in (ROOT/"samples", Path(path).resolve().parent/"public"):
+        # Slides in samples/, data/public (public) and data/dataset (course dataset, never committed)
+        # are registered automatically.
+        data_dir = Path(path).resolve().parent
+        for folder in (ROOT/"samples", data_dir/"public", data_dir/"dataset"):
             if not folder.is_dir():
                 continue
             for item in sorted(folder.iterdir()):

@@ -338,6 +338,18 @@ class TestWSIWorkbench(unittest.TestCase):
         with sqlite3.connect(restored) as db:
             self.assertGreater(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
 
+    def test_11_prepare_slide_builds_a_pyramid(self):
+        import openslide
+        import prepare_slide
+        dest = self.test_dir / "pyramid.tif"
+        result = prepare_slide.convert(ROOT / "samples" / "CMU-1-Small-Region.svs", dest, workers=2)
+        with openslide.OpenSlide(str(dest)) as slide:
+            self.assertEqual(slide.dimensions, (2220, 2967))
+            self.assertGreaterEqual(slide.level_count, 2)
+            self.assertEqual(dict(slide.associated_images), {})
+            self.assertAlmostEqual(float(slide.properties["openslide.mpp-x"]), 0.499, places=2)
+        self.assertEqual(result["levels"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

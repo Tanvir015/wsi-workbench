@@ -7,3 +7,4 @@ tifffile>=2024.8
 boto3>=1.38,<2
 cryptography>=42
 psutil>=5.9
+imagecodecs>=2024.9

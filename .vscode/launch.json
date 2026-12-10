@@ -16,16 +16,33 @@
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/test_workbench.py",
-      "args": ["-v"],
+      "args": [
+        "-v"
+      ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal"
     },
     {
-      "name": "Batch analysis (samples + data/public)",
+      "name": "Batch analysis (pick a folder)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/batch_analysis.py",
-      "args": ["${input:slideFolder}"],
+      "args": [
+        "${input:slideFolder}"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Prepare dataset slide (DICOM to pyramid TIFF)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/prepare_slide.py",
+      "args": [
+        "${input:sourceSlide}",
+        "--output",
+        "data/dataset/course-dataset-GT450-40x.tif"
+      ],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal"
     }
@@ -35,7 +52,13 @@
       "id": "slideFolder",
       "type": "promptString",
       "description": "Slide file or folder to analyse",
-      "default": "data/public"
+      "default": "data/dataset"
+    },
+    {
+      "id": "sourceSlide",
+      "type": "promptString",
+      "description": "Path of the professor's .dcm file",
+      "default": "C:/Users/mdtan/Documents/TANVIR PROJECT/image-nrkL5Yfr.dcm"
     }
   ]
 }
