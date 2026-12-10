@@ -117,7 +117,7 @@ def _worker(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("input", type=Path, help="WSI file or folder of WSIs")
+    parser.add_argument("input", type=Path, nargs="+", help="WSI files or folders of WSIs")
     parser.add_argument("--output", type=Path, default=ROOT/"data"/"batch_results")
     parser.add_argument("--max-tiles", type=int, default=150, help="full-resolution tiles sampled per slide")
     parser.add_argument("--tile-size", type=int, default=512)
@@ -127,12 +127,14 @@ def main():
                         help="parallel slides (defaults to SLURM_CPUS_PER_TASK on a cluster)")
     args = parser.parse_args()
 
-    if args.input.is_file():
-        slides = [args.input]
-    elif args.input.is_dir():
-        slides = sorted(p for p in args.input.iterdir() if p.suffix.lower() in EXTENSIONS)
-    else:
-        parser.error(f"Input path not found: {args.input}")
+    slides = []
+    for item in args.input:
+        if item.is_file():
+            slides.append(item)
+        elif item.is_dir():
+            slides.extend(sorted(p for p in item.iterdir() if p.suffix.lower() in EXTENSIONS))
+        else:
+            parser.error(f"Input path not found: {item}")
     if not slides:
         print("No slide files found.")
         return

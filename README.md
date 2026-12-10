@@ -59,7 +59,7 @@ Never use identifiable patient slides outside the approved hospital environment.
 ## Batch analysis
 
 ```powershell
-.venv\Scripts\python batch_analysis.py data\public --workers 4
+.venv\Scripts\python batch_analysis.py data\dataset samples data\public --workers 4
 ```
 Writes `<slide>_analysis.json` per slide and `batch_summary.csv` to `data/batch_results`; the
 **Batch analysis** page shows them. On the mesocentre:

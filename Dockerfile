@@ -21,8 +21,7 @@ ADD --chown=1000:1000 https://openslide.cs.cmu.edu/download/openslide-testdata/A
 
 USER 1000
 # Pre-compute batch results so the "Batch analysis" page has content on first start.
-RUN python batch_analysis.py samples --output /data/batch_results --workers 2 \
-    && python batch_analysis.py /data/public --output /data/batch_results --workers 1
+RUN python batch_analysis.py samples /data/public --output /data/batch_results --workers 2
 
 EXPOSE 7860
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/config')" || exit 1
