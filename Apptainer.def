@@ -1,0 +1,40 @@
+Bootstrap: docker
+From: python:3.12-slim
+
+%labels
+    Description "WSI Workbench: batch analysis, pseudonymisation and web GUI for CCuB / MesoBFC"
+    Version "2.0.0"
+
+%environment
+    export LC_ALL=C.UTF-8
+    export PYTHONDONTWRITEBYTECODE=1
+    export PYTHONUNBUFFERED=1
+
+%files
+    requirements.txt /opt/wsi-workbench/requirements.txt
+    *.py /opt/wsi-workbench/
+    static /opt/wsi-workbench/static
+    plugins /opt/wsi-workbench/plugins
+    samples /opt/wsi-workbench/samples
+
+%post
+    pip install --no-cache-dir -r /opt/wsi-workbench/requirements.txt
+    mkdir -p /data /sources
+
+%runscript
+    echo "WSI Workbench container. Apps:"
+    echo "  apptainer run --app batch      wsi-workbench.sif <slide-or-folder> --output <dir>"
+    echo "  apptainer run --app deidentify wsi-workbench.sif slide.svs --output <dir> --local-mapping <file>"
+    echo "  apptainer run --app server     wsi-workbench.sif"
+
+%apprun batch
+    exec python /opt/wsi-workbench/batch_analysis.py "$@"
+
+%apprun deidentify
+    exec python /opt/wsi-workbench/deidentify.py "$@"
+
+%apprun server
+    exec python /opt/wsi-workbench/app.py --server-mode --listen 0.0.0.0 --port 8765 --no-browser --db /data/workbench.sqlite3 "$@"
+
+%test
+    python -c "import openslide, numpy, scipy; print('OpenSlide', openslide.__library_version__)"

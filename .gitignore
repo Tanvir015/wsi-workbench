@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime data: database, uploads, results, backups, keys
+data/
+backups/
+secrets/
+*.key
+.env
+*.sqlite3*
+
+# Editors / OS
+.DS_Store
+Thumbs.db

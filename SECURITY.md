@@ -1,0 +1,113 @@
+# Security and privacy dossier
+
+## Data flow and trust boundaries
+
+```text
+Browser -- HTTPS/TLS 1.3 --> Caddy -- private container network --> Python API
+    |                                                               |   |
+    |                                                               |   +-- SQLite
+    |                                                               |       accounts, sessions,
+    +-- tiles, ROI previews and role-gated exports                  |       annotations, audit
+                                                                    |
+                             Browser uploads ----------------------> managed slide storage
+                             Approved read-only mount -------------> OpenSlide decoder
+                             Approved S3 bucket -- HTTPS ---------> staged slide -> OpenSlide
+```
+
+In desktop mode the browser connects over HTTP on 127.0.0.1. Use public or synthetic slides there. The cloud configuration terminates TLS at Caddy and keeps the Python listener on a private container network. Approved infrastructure must provide encryption at rest for slides, the database and backups.
+
+## Implemented controls
+
+- Passwords use scrypt with a random salt. Registration creates a disabled account. Only an approved admin can activate a user or change a role.
+- Sessions use random tokens. The database stores token hashes, and cookies are HttpOnly, SameSite Strict and Secure in HTTPS mode. Logout, disabling an account and role changes revoke sessions.
+- API mutations check the exact origin and a custom request header. The backend enforces role permissions for admin functions and exports. The app limits login attempts and transfer size and concurrency.
+- Audit rows identify the individual account and record login, account decisions, image imports, opens and exports. Back up and forward audit data to a protected service for a clinical deployment. A user allowed to view tiles can still retain pixels displayed in a browser.
+- Server imports resolve paths against configured roots. Cloud source access is scoped to a configured bucket and prefix. The backend reads credentials using the SDK or an approved secret mount. The clinical deployment still needs an approved policy for access by project, collection or case. This package implements a shared workspace.
+
+## HDS Certification Activities Coverage
+
+French law (Article L.1111-8 of the *Code de la santé publique*) requires that any entity hosting personal health data (données de santé à caractère personnel) must be certified by an accredited HDS body (*Hébergeur de Données de Santé*). The certification covers 6 distinct activities:
+
+| Activity | Scope | Coverage in Proposed Architecture |
+|---|---|---|
+| **HDS 1** | Provision and maintenance of physical datacenter sites | CHU on-premise Tier-III/IV datacenter or certified sovereign cloud facility with biometric access control, fire suppression, and redundant power. |
+| **HDS 2** | Provision and maintenance of physical infrastructure | Dedicated physical compute nodes and SAN/NAS storage operated by certified hospital IT engineers with tamper-evident seals. |
+| **HDS 3** | Provision and maintenance of virtual infrastructure | Hypervisor-level micro-segmentation, hardened Linux kernel VMs, VLAN isolation, and software-defined encrypted storage volumes. |
+| **HDS 4** | Provision and maintenance of application hosting platform | Isolated container runtime (Docker / Apptainer), rootless execution, read-only root filesystems, and private container networks behind Caddy TLS reverse proxy. |
+| **HDS 5** | Administration and operation of information systems containing health data | Role-Based Access Control (RBAC: Admin, Doctor, Researcher), centralized audit trails, SIEM integration, and multi-factor authentication (MFA) on clinical release. |
+| **HDS 6** | Backup of personal health data | Automated daily encrypted SQLite WAL backups and immutable snapshots replicated to a secondary geographically separated certified facility with air-gapped retention. |
+
+## Legal Data Placement Matrix: Which Data Can Legally Go Where?
+
+In compliance with GDPR (General Data Protection Regulation) and French health data protection guidelines, data is classified and governed by strict territorial and perimeter boundaries:
+
+| Data Type | Example Artifacts | CHU Datacentre (HDS Master) | Regional Mesocentre (CCuB / MesoBFC) | Commercial HDS Cloud (AWS/OVHcloud) |
+|---|---|:---:|:---:|:---:|
+| **Identifiable Master Data** | Raw SVS/NDPI slides with patient labels, DICOM tags, hospital case IDs | **YES** (Authorized Master Store) | **NO** (Strictly Prohibited) | **NO** (Unless explicit DPO/patient consent & BAA) |
+| **Re-identification Key Table** | `cases.jsonl` linking pseudonym hash to hospital patient MRN | **YES** (Locked inside hospital enclave) | **NO** (Never leaves hospital) | **NO** (Never leaves hospital) |
+| **Pseudonymized WSIs** | Metadata-stripped, label-deleted TIFF pyramids generated by `deidentify.py` | **YES** | **YES** (Permitted for batch computation with DPO agreement) | **YES** (Under HDS contract & EU data residency) |
+| **Extracted Metrics & Masks** | JSON/CSV parameters (tissue area, nuclei count/density) | **YES** | **YES** (Temporary processing cache) | **YES** (Encrypted at rest) |
+| **Audit Logs** | Timestamped actor logs of opens, exports, and account changes | **YES** (Immutable append-only) | **NO** (Application logs only) | **YES** (Encrypted log streams) |
+
+> [!IMPORTANT]
+> The university mesocentre (CCuB in Dijon / MesoBFC) is an academic HPC facility and is typically **not HDS-certified**. Therefore, **identifiable clinical data and re-identification keys must never be transmitted to CCuB**. Only properly pseudonymized, label-stripped image pyramids may be sent for batch compute, and only aggregated analytical metrics are returned to the clinical environment.
+
+## Pre-transfer pseudonymisation
+
+Run the following in the source environment using the same Python environment as the app. The output directory and the hospital-only mapping directory must already exist.
+
+```text
+python deidentify.py original.svs --output /approved/review --local-mapping /hospital-only/cases.jsonl
+```
+
+The tool copies RGB pixels tile by tile into a new TIFF pyramid, omits vendor tags and associated label/macro images, and assigns a random identifier. It writes the source-to-ID mapping separately. Limit access to the mapping and keep it in the hospital. The conversion was verified using a public Aperio input. Visually inspect the exported pixels for burnt-in text and confirm orientation, calibration needs and metadata removal before release. The tool preserves the pixel image and does not inspect or mask text inside the pixels. The result must pass the source team's release review.
+
+## Proposed clinical data placement
+
+Keep master slides, reidentification tables and identified metadata within the hospital's approved environment. Put application storage, results, processing, audit and backups within the approved HDS scope. Seek approval from the supervisors and DPO for data classification and any onward transfer. For CCuB or MesoBFC, use synthetic or public data for development. Any transfer of a clinical derivative requires a documented decision about both its reidentification risk and the destination.
+
+## Encryption and key management
+
+| Layer | Mechanism | Where the key lives |
+|---|---|---|
+| In transit, browser ↔ gateway | TLS 1.3 only (Caddy), HSTS; Secure + HttpOnly + SameSite=Strict cookies | certificate private key on the gateway volume, issued by the hospital PKI or ACME |
+| In transit, CHU ↔ mesocentre | SSH (`scp`/`rsync`) or site-to-site VPN; only pseudonymised TIFFs | SSH keys of a dedicated service account, per project |
+| At rest, slides / database / audit | AES-256 volume encryption (LUKS/dm-crypt, or provider-managed encryption on an HDS host); S3 objects with SSE-KMS | hospital KMS / HSM; the application never sees the volume key |
+| Backups | `backup.py`: AES-256-GCM (authenticated), random 96-bit nonce per file, file name bound as associated data | 32-byte key file outside the data volume (secrets manager / KMS-wrapped), rotated yearly; two custodians |
+| Pseudonym key table | JSON-lines mapping file written by `deidentify.py --local-mapping` | stays inside the hospital enclave, separate access group, never copied to the mesocentre |
+| Passwords and sessions | scrypt (N=32768, r=8) with random salt; session tokens stored as SHA-256 hashes | no reversible secret is stored |
+
+Keys are never stored next to the data they protect, never committed to Git (`.gitignore` excludes `*.key`, `.env`, `secrets/`), and the
+container reads them from mounted secrets (`WSI_ADMIN_PASSWORD_FILE`, AWS shared-credentials secret).
+
+## Security hardening and testing
+
+* **Dependency scanning** — `pip-audit` runs in CI on every push. On 10 Dec 2026 it reported 42 known vulnerabilities in Pillow 12.3.0;
+  the requirement was raised to Pillow 13 and the scan is now clean.
+* **Static analysis** — Bandit (high-severity findings fail the build). The one finding (SHA-1 used for a non-security identifier) was fixed.
+* **Container** — non-root user, read-only root filesystem and dropped capabilities in Compose; Trivy image scan (critical = fail);
+  release images signed keylessly with Sigstore **cosign** in GitHub Actions.
+* **Secrets** — environment / mounted files only; nothing secret in the image or the repository.
+* **Basic penetration tests** (automated in `test_workbench.py`): unauthenticated access → 401; cross-origin write → 403;
+  wrong password → generic 401; SQL-injection-shaped username → rejected by validation; out-of-range tile / negative ROI → 400;
+  role escalation (researcher calling admin routes or export) → 403; another user's annotation cannot be deleted;
+  CSP, X-Frame-Options, nosniff headers present; internal errors return a generic message (details only in the server log).
+
+## STRIDE
+
+| Threat | Implemented control | Clinical deployment requirement |
+|---|---|---|
+| Spoofing | Salted scrypt, approved accounts, rate limits | Integrate organisational identity and MFA |
+| Tampering | Server-side access checks, read-only source option | Ingest checksums, change history and backup verification |
+| Repudiation | User-attributed audit | Append-only external retention and clock monitoring |
+| Disclosure | HTTPS gateway, server-side cloud credentials, restricted sources | Encrypted storage, KMS, case permissions and export governance |
+| Denial of service | ROI, upload and transfer limits | Resource quotas, ingress rate limits and capacity tests |
+| Privilege escalation | Pending approval, role checks, private backend, session revocation | Test permission boundaries and isolate the slide decoder |
+
+## HDS/GDPR review checklist for the project
+
+- [ ] Obtain and map the chosen provider's documented coverage for physical sites, hardware, virtual infrastructure, application hosting, administration and backups.
+- [ ] Identify the owners of each data flow and obtain hospital, supervisor and DPO approval for purpose, transfer, retention and deletion.
+- [ ] Document KMS custody, encryption scope, key rotation and recovery. Verify the data volume, database, object store, logs and backups are encrypted.
+- [ ] Validate pseudonymisation on each supported source format and verify pixel review, metadata stripping and mapping custody.
+- [ ] Verify TLS, firewall rules, IAM, access to cases, logs, restore and vulnerability handling on the approved host.

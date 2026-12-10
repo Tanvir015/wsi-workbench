@@ -1,0 +1,15 @@
+# Render Blueprint: free web service built from the Dockerfile.
+# Render sets RENDER_EXTERNAL_URL (https://...onrender.com), which the app uses as its origin.
+services:
+  - type: web
+    name: wsi-workbench
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/config
+    envVars:
+      - key: WSI_DEMO
+        value: "1"
+      - key: WSI_ADMIN_PASSWORD
+        generateValue: true
+      - key: WSI_DEMO_PASSWORD
+        value: histology-demo-2026

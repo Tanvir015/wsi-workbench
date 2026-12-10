@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+.vscode
+__pycache__
+data
+secrets
+backups
+.env
+*.sqlite3*
+docs/*.docx

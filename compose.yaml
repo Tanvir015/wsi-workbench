@@ -1,0 +1,46 @@
+services:
+  app:
+    build: .
+    environment:
+      PORT: "8765"
+      WSI_PUBLIC_ORIGIN: https://${WSI_HOST:?Set WSI_HOST in .env}
+      WSI_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap_admin
+      WSI_LOCAL_ROOTS: /sources
+      WSI_MAX_BYTES: ${WSI_MAX_BYTES:-4294967296}
+      WSI_S3_BUCKET: ${WSI_S3_BUCKET:-}
+      WSI_S3_PREFIX: ${WSI_S3_PREFIX:-}
+      WSI_S3_ENDPOINT: ${WSI_S3_ENDPOINT:-}
+      AWS_REGION: ${AWS_REGION:-eu-west-3}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-eu-west-3}
+      AWS_SHARED_CREDENTIALS_FILE: /run/secrets/aws_credentials
+      AWS_EC2_METADATA_DISABLED: "true"
+    secrets:
+      - bootstrap_admin
+      - aws_credentials
+    volumes:
+      - ${WSI_DATA_DIR:?Set WSI_DATA_DIR to an encrypted storage directory}:/data
+      - ${WSI_SOURCE_DIR:?Set WSI_SOURCE_DIR to a read-only source directory}:/sources:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+  gateway:
+    image: caddy:2-alpine
+    environment:
+      WSI_HOST: ${WSI_HOST:?Set WSI_HOST in .env}
+    ports: ["443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+    restart: unless-stopped
+secrets:
+  bootstrap_admin:
+    file: ./secrets/bootstrap-admin.txt
+  aws_credentials:
+    file: ./secrets/aws-credentials
+volumes:
+  caddy_data:
+  caddy_config:

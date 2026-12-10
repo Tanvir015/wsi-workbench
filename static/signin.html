@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · WSI Workbench</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/signin.js" defer></script>
+</head>
+<body>
+  <div class="signin">
+    <section class="signin-panel">
+      <div class="brand">
+        <img src="/favicon.svg" alt="">
+        <div>WSI Workbench<small>Whole-slide image management &amp; analysis</small></div>
+      </div>
+
+      <div class="signin-form">
+        <h1 id="form-title">Sign in</h1>
+        <p id="form-lead">Use the account issued by your workspace administrator.</p>
+
+        <div class="segmented" role="group" aria-label="Account">
+          <button id="show-login" type="button" aria-pressed="true">Sign in</button>
+          <button id="show-register" type="button" aria-pressed="false">Request access</button>
+        </div>
+
+        <form id="login-form" autocomplete="on">
+          <label class="field"><span>Username</span>
+            <input name="username" autocomplete="username" required autofocus></label>
+          <label class="field"><span>Password</span>
+            <input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="primary" type="submit">Sign in</button>
+        </form>
+
+        <form id="register-form" hidden>
+          <label class="field"><span>Username</span>
+            <input name="username" autocomplete="username" pattern="[a-z0-9][a-z0-9._\-]{2,39}"
+                   title="3–40 lowercase letters, digits, dots, underscores or hyphens" required></label>
+          <label class="field"><span>Password <span class="muted">(12–128 characters)</span></span>
+            <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+          <label class="field"><span>Requested role</span>
+            <select name="role">
+              <option value="researcher">Researcher — view, annotate, analyse</option>
+              <option value="doctor">Clinician — adds image export</option>
+              <option value="admin">Administrator — accounts, sources, audit</option>
+            </select></label>
+          <button class="primary" type="submit">Send request</button>
+          <p class="small muted">New accounts stay inactive until an administrator approves them and confirms the role.</p>
+        </form>
+
+        <p id="signin-status" class="status" role="status"></p>
+
+        <div id="demo-box" class="note info demo-box" hidden>
+          <strong>Demonstration accounts</strong>
+          <p class="small">This public instance only holds public (CC0) and synthetic slides.</p>
+          <table>
+            <tbody id="demo-rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="signin-foot">
+        <span>M2 Health AI · Transversal project 2</span>
+        <span>Public or synthetic data only — no patient data</span>
+      </div>
+    </section>
+
+    <figure class="signin-art">
+      <img src="/assets/hero.jpg" alt="Hematoxylin and eosin stained breast tissue at full resolution">
+      <figcaption>
+        <strong>CMU-1 · H&amp;E, full resolution</strong>
+        Public Aperio test slide from the OpenSlide project (CC0). Slides are streamed as 256 px tiles from a
+        multi-resolution pyramid, so gigapixel images open without being loaded into memory.
+      </figcaption>
+    </figure>
+  </div>
+</body>
+</html>

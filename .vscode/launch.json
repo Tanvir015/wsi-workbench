@@ -1,0 +1,41 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run WSI Workbench",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/app.py",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Run automated tests",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/test_workbench.py",
+      "args": ["-v"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Batch analysis (samples + data/public)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/batch_analysis.py",
+      "args": ["${input:slideFolder}"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "slideFolder",
+      "type": "promptString",
+      "description": "Slide file or folder to analyse",
+      "default": "data/public"
+    }
+  ]
+}

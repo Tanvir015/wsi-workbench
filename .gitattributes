@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+Apptainer.def text eol=lf
+Caddyfile text eol=lf
+*.svs binary
+*.tif binary

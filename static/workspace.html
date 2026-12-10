@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WSI Workbench</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><img src="/favicon.svg" alt="">WSI Workbench</div>
+    <nav class="nav" aria-label="Main">
+      <button data-page="viewer" aria-current="page">Viewer</button>
+      <button data-page="batch">Batch analysis</button>
+      <button data-page="admin" id="nav-admin" hidden>Administration</button>
+      <button data-page="compliance">Security &amp; compliance</button>
+    </nav>
+    <div class="user">
+      <span id="actor" class="num"></span>
+      <span id="role-badge" class="badge"></span>
+      <button id="logout" class="sm">Sign out</button>
+    </div>
+  </header>
+
+  <!-- ================= Viewer ================= -->
+  <main class="page viewer-page" id="page-viewer">
+    <aside class="sidebar" aria-label="Slide library">
+      <div class="sidebar-head">
+        <h2>Slides <span id="slide-count" class="badge"></span></h2>
+        <input id="slide-search" type="search" placeholder="Filter by name" aria-label="Filter slides">
+      </div>
+      <ul class="slide-list" id="slide-list"></ul>
+      <div class="sidebar-foot">
+        <label class="file-drop">
+          <input id="upload-file" type="file" accept=".svs,.tif,.tiff,.ndpi,.scn,.bif,.vms,.svslide,.dcm">
+          <strong>Upload a slide</strong><br>SVS, TIFF, NDPI, SCN, BIF
+        </label>
+        <progress id="upload-progress" max="100" value="0" hidden></progress>
+        <p id="transfer-status" class="small muted"></p>
+      </div>
+    </aside>
+
+    <section class="stage" aria-label="Slide viewer">
+      <canvas id="canvas" tabindex="0" aria-label="Slide image. Scroll to zoom, drag to pan."></canvas>
+      <div class="empty-stage" id="empty-stage">Select a slide to start.</div>
+      <div class="toolbar">
+        <div class="tool-group" role="group" aria-label="Tool">
+          <button id="tool-pan" aria-pressed="true" title="Pan (P)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg>Pan</button>
+          <button id="tool-roi" aria-pressed="false" title="Draw region of interest (R)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 1.6"><rect x="2" y="3" width="12" height="10" rx="1"/></svg>Region</button>
+        </div>
+        <div class="tool-group" role="group" aria-label="Zoom">
+          <button id="zoom-out" class="icon" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10"/></svg></button>
+          <button id="zoom-in" class="icon" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10M8 3v10"/></svg></button>
+          <button id="fit" title="Fit slide (0)">Fit</button>
+          <button id="actual" title="Full resolution (1)">1:1</button>
+        </div>
+      </div>
+      <div class="readout num" id="readout">—</div>
+      <div class="scalebar num" id="scalebar" hidden><span id="scale-label"></span><div id="scale-bar"></div></div>
+      <div class="cursor-pos num" id="cursor-pos" hidden></div>
+      <div class="minimap" id="minimap-box" hidden><canvas id="minimap" width="180" height="140"></canvas></div>
+    </section>
+
+    <aside class="inspector" aria-label="Inspector">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="region" aria-selected="true">Region</button>
+        <button role="tab" data-tab="process" aria-selected="false">Process</button>
+        <button role="tab" data-tab="analyze" aria-selected="false">Analyse</button>
+        <button role="tab" data-tab="info" aria-selected="false">Slide</button>
+      </div>
+
+      <div class="tab-body" id="tab-region">
+        <div class="section">
+          <div class="section-title"><h3>Region of interest</h3><button id="clear-roi" class="sm ghost" disabled>Clear</button></div>
+          <p id="roi-info" class="small">Choose <strong>Region</strong> in the toolbar and drag a rectangle on the slide.</p>
+          <table class="kv" id="roi-table" hidden></table>
+        </div>
+        <div class="section">
+          <h3>Annotate</h3>
+          <form id="annotation-form" class="row">
+            <input id="label" class="grow" maxlength="120" placeholder="Label, e.g. invasive carcinoma" required aria-label="Annotation label">
+            <button id="save" class="primary" disabled>Save</button>
+          </form>
+        </div>
+        <div class="section">
+          <div class="section-title"><h3>Annotations <span id="note-count" class="badge">0</span></h3>
+            <a id="geojson" class="button sm" download>GeoJSON</a></div>
+          <ul class="annotation-list" id="annotations"></ul>
+        </div>
+      </div>
+
+      <div class="tab-body" id="tab-process" hidden>
+        <div class="section">
+          <label class="field"><span>Operation</span>
+            <select id="mode">
+              <optgroup label="Colour">
+                <option value="normalize">Colour normalisation (percentile stretch)</option>
+                <option value="stain1">Stain separation · channel 1</option>
+                <option value="stain2">Stain separation · channel 2</option>
+              </optgroup>
+              <optgroup label="Filters">
+                <option value="blur">Gaussian blur</option>
+                <option value="median">Median filter</option>
+                <option value="sharpen">Sharpen</option>
+              </optgroup>
+              <optgroup label="Segmentation">
+                <option value="threshold">Grey-level threshold</option>
+                <option value="tissue_mask">Tissue detection mask</option>
+                <option value="nuclei_overlay">Nuclei segmentation outlines</option>
+              </optgroup>
+              <option value="original">Original</option>
+            </select></label>
+          <label class="field stain-field"><span>Stain basis</span>
+            <select id="stain">
+              <option value="he">Hematoxylin / Eosin</option>
+              <option value="hdab">Hematoxylin / DAB</option>
+              <option value="custom">Custom optical-density vectors</option>
+            </select></label>
+          <label class="field" id="vectors-field" hidden><span>Two RGB OD vectors (6 values, 0–1)</span>
+            <input id="vectors" value="0.65,0.70,0.29,0.07,0.99,0.11"></label>
+          <label class="field" id="value-field" hidden><span id="value-name">Value</span>
+            <div class="row"><input id="value-range" type="range" class="grow"><input id="value" type="number" class="num" step="1"></div></label>
+          <div class="row">
+            <button id="process" class="primary">Preview</button>
+            <button id="overlay-btn" title="Draw the result on the slide">Show on slide</button>
+            <button id="export">Export PNG</button>
+          </div>
+          <p class="small muted" id="process-note">Processing reads full-resolution pixels of the region (max 2048 × 2048).</p>
+        </div>
+        <div id="comparison" hidden>
+          <div class="compare">
+            <figure><img id="original" alt="Original region"><figcaption>Original</figcaption></figure>
+            <figure><img id="preview" alt="Processed region"><figcaption id="preview-label">Processed</figcaption></figure>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-body" id="tab-analyze" hidden>
+        <div class="section">
+          <p class="small">Automatic extraction of quantitative parameters inside the selected region. The method is stain-agnostic: channel 1 is the nuclear stain, channel 2 the counterstain.</p>
+          <label class="field"><span>Stain basis</span>
+            <select id="a-stain">
+              <option value="he">Hematoxylin / Eosin</option>
+              <option value="hdab">Hematoxylin / DAB</option>
+              <option value="custom">Custom (uses the vectors from Process)</option>
+            </select></label>
+          <details class="adv">
+            <summary>Pipeline parameters</summary>
+            <div class="grid-2">
+              <label class="field"><span>Tissue OD threshold</span><input id="p-tissue" type="number" step="0.01" value="0.15"></label>
+              <label class="field"><span>Stain-2 positive OD</span><input id="p-stain2" type="number" step="0.01" value="0.25"></label>
+              <label class="field"><span>Min nucleus (µm²)</span><input id="p-nmin" type="number" step="1" value="12"></label>
+              <label class="field"><span>Clump above (µm²)</span><input id="p-nmax" type="number" step="10" value="400"></label>
+            </div>
+          </details>
+          <div class="row"><button id="analyze" class="primary">Run analysis</button>
+            <button id="show-nuclei">Nuclei on slide</button><button id="show-tissue">Tissue on slide</button></div>
+        </div>
+        <div id="analysis-result" hidden>
+          <div class="metric-grid" id="metrics"></div>
+          <div class="section">
+            <h3>Fibre / texture orientation</h3>
+            <canvas id="rose" class="rose" width="300" height="170"></canvas>
+            <p class="small muted" id="rose-note"></p>
+          </div>
+          <div class="section">
+            <h3>All values</h3>
+            <table class="kv" id="metric-table"></table>
+            <div class="row"><button id="dl-json" class="sm">Download JSON</button><button id="dl-csv" class="sm">Download CSV</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-body" id="tab-info" hidden>
+        <div class="section">
+          <h3 id="info-name">No slide</h3>
+          <table class="kv" id="info-table"></table>
+        </div>
+        <div class="section" id="assoc-section" hidden>
+          <h3>Associated images</h3>
+          <div id="assoc-note"></div>
+        </div>
+        <div class="section">
+          <h3>Pyramid levels</h3>
+          <table class="data small" id="level-table"></table>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ================= Batch ================= -->
+  <main class="page content" id="page-batch" hidden>
+    <div class="content-inner">
+      <div class="page-head">
+        <div><h1>Batch analysis</h1>
+          <p class="muted">Whole-slide results produced by <code>batch_analysis.py</code> on a workstation or on the mesocentre through Slurm.</p></div>
+        <button id="batch-refresh">Refresh</button>
+      </div>
+      <div class="card flush">
+        <div class="card-head"><h2>Results in <code>data/batch_results</code></h2><span id="batch-count" class="badge"></span></div>
+        <div class="table-wrap"><table class="data" id="batch-table"></table></div>
+      </div>
+      <div class="cols-2">
+        <div class="card">
+          <h2>Run on a workstation</h2>
+          <p>Processes one slide or a whole folder, tile by tile, using every CPU core.</p>
+          <pre class="note mono">.venv\Scripts\python batch_analysis.py data\public --workers 4</pre>
+        </div>
+        <div class="card">
+          <h2>Run on CCuB / MesoBFC (Slurm + Apptainer)</h2>
+          <p>Build the container once, then submit pseudonymised slides as a job.</p>
+          <pre class="note mono">apptainer build wsi-workbench.sif Apptainer.def
+sbatch slurm_batch_analysis.sh /scratch/pseudo /scratch/results</pre>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= Administration ================= -->
+  <main class="page content" id="page-admin" hidden>
+    <div class="content-inner">
+      <div class="page-head"><div><h1>Administration</h1>
+        <p class="muted">Accounts, access policies, pseudonymisation, audit trail and performance.</p></div></div>
+      <div class="subnav" role="tablist">
+        <button data-admin="accounts" aria-selected="true">Accounts</button>
+        <button data-admin="access" aria-selected="false">Slide access</button>
+        <button data-admin="sources" aria-selected="false">Import sources</button>
+        <button data-admin="review" aria-selected="false">Pseudonymisation</button>
+        <button data-admin="audit" aria-selected="false">Audit log</button>
+        <button data-admin="perf" aria-selected="false">Performance</button>
+      </div>
+
+      <section id="admin-accounts" class="card flush">
+        <div class="card-head"><div><h2>Accounts</h2><p class="small muted">New registrations are inactive until approved. Changing a role or disabling an account ends its sessions.</p></div>
+          <button id="users-refresh" class="sm">Refresh</button></div>
+        <div class="table-wrap"><table class="data" id="users-table"></table></div>
+      </section>
+
+      <section id="admin-access" class="card" hidden>
+        <h2>Slide access policy</h2>
+        <p>By default a slide is shared with every approved account. Restrict it to name the accounts that may open it.</p>
+        <div class="row"><select id="access-slide" class="grow" aria-label="Slide"></select><button id="access-load">Load</button></div>
+        <div id="access-body" class="stack" hidden>
+          <label class="check"><input type="checkbox" id="access-restricted"> Restrict this slide to the selected accounts</label>
+          <div id="access-users"></div>
+          <button id="access-save" class="primary">Save policy</button>
+        </div>
+      </section>
+
+      <section id="admin-sources" class="card" hidden>
+        <h2>Import from an approved source</h2>
+        <p>Register a slide without copying it (server folder) or pull it from the configured object storage.</p>
+        <div class="stack">
+          <div>
+            <h3>Server folder</h3>
+            <div class="row"><input id="path" class="grow" placeholder="C:\slides\sample.svs" aria-label="Absolute file path"><button id="import">Import</button><button id="browse" hidden>Browse…</button></div>
+            <p class="small muted">Restricted to <code>WSI_LOCAL_ROOTS</code> when set. Use this for multi-file formats such as MIRAX.</p>
+          </div>
+          <div>
+            <h3>S3 object storage</h3>
+            <div id="s3-off" class="note small">No bucket configured. Set <code>WSI_S3_BUCKET</code> and <code>WSI_S3_PREFIX</code> on the server (see DEPLOYMENT.md).</div>
+            <div id="s3-on" hidden>
+              <div class="row"><input id="s3-key" class="grow" placeholder="public/slides/sample.svs" aria-label="Object key"><button id="s3-check">Test access</button><button id="s3-import" class="primary">Import</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="admin-review" class="card" hidden>
+        <h2>Pseudonymisation before transfer</h2>
+        <p>Creates a new tiled TIFF pyramid from the pixels only: vendor metadata, slide label and macro images are dropped and the case receives a random identifier. The copy stays restricted to administrators until a visual review is recorded.</p>
+        <div class="row"><select id="review-slide" class="grow" aria-label="Original slide"></select><button id="review-create" class="primary">Create pseudonymised copy</button></div>
+        <div id="review-compare" class="cols-2" hidden></div>
+        <h3 class="mt">Derivatives</h3>
+        <div class="table-wrap"><table class="data" id="review-table"></table></div>
+        <form id="review-form" class="stack" hidden>
+          <h3>Record review for <code id="review-target"></code></h3>
+          <label class="check"><input type="checkbox" id="review-visual"> I inspected every level for burnt-in text, labels or faces.</label>
+          <div class="grid-2">
+            <label class="field"><span>Approved destination</span><input id="review-dest" placeholder="CCuB project wsi-2026" maxlength="160"></label>
+            <label class="field"><span>DPO approval reference</span><input id="review-approval" placeholder="DPO-2026-014" maxlength="160"></label>
+          </div>
+          <button class="primary">Record review</button>
+        </form>
+      </section>
+
+      <section id="admin-audit" class="card flush" hidden>
+        <div class="card-head"><div><h2>Audit log</h2><p class="small muted">Who opened, analysed or exported which image, and every account decision. Latest 100 events.</p></div>
+          <div class="row"><input id="audit-filter" type="search" placeholder="Filter" aria-label="Filter audit"><a class="button sm" href="/api/audit.csv" download>Export CSV</a><button id="audit-refresh" class="sm">Refresh</button></div></div>
+        <div class="table-wrap"><table class="data" id="audit-table"></table></div>
+      </section>
+
+      <section id="admin-perf" class="card" hidden>
+        <h2>Performance benchmark</h2>
+        <p>Reads tiles at the full-resolution, middle and lowest pyramid levels and reports latency, throughput and server memory. Memory stays flat because only the requested tiles are decoded.</p>
+        <div class="row"><select id="perf-slide" class="grow" aria-label="Slide"></select><button id="perf-run" class="primary">Run benchmark</button></div>
+        <div id="perf-result" class="stack" hidden></div>
+        <div class="table-wrap"><table class="data" id="perf-history"></table></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= Compliance ================= -->
+  <main class="page content" id="page-compliance" hidden>
+    <div class="content-inner">
+      <div class="page-head"><div><h1>Security &amp; compliance</h1>
+        <p class="muted">How the workbench is meant to be deployed for real clinical slides (HDS / GDPR).</p></div></div>
+
+      <div class="card">
+        <h2>Deployment architecture and data flows</h2>
+        <p>Identifiable data never leaves the hospital. Only pseudonymised pyramids go to the mesocentre and only numbers come back.</p>
+        <svg class="diagram" viewBox="0 0 1100 360" role="img" aria-label="Architecture diagram">
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3d4a5a"/></marker></defs>
+          <rect x="10" y="10" width="640" height="340" rx="8" fill="#eaf1f8" stroke="#9dbbd9"/>
+          <text x="26" y="34" font-size="13" font-weight="600" fill="#173d63">CHU datacentre — HDS-certified perimeter</text>
+          <rect x="700" y="10" width="390" height="200" rx="8" fill="#fdf4e6" stroke="#e8c48c"/>
+          <text x="716" y="34" font-size="13" font-weight="600" fill="#6b3d05">CCuB / MesoBFC — not HDS</text>
+          <rect x="700" y="230" width="390" height="120" rx="8" fill="#f7f8fa" stroke="#cdd2da"/>
+          <text x="716" y="254" font-size="13" font-weight="600" fill="#3d4a5a">Clinician / researcher workstation</text>
+
+          <g font-size="12" fill="#14202e">
+            <rect x="30" y="56" width="170" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="44" y="80" font-weight="600">Scanner / PACS</text><text x="44" y="98" fill="#6b7686">identifiable WSIs</text>
+            <rect x="30" y="150" width="170" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="44" y="174" font-weight="600">Master slide store</text><text x="44" y="192" fill="#6b7686">AES-256 volume, read-only</text>
+            <rect x="30" y="250" width="170" height="70" rx="6" fill="#fff" stroke="#cdd2da"/><text x="44" y="274" font-weight="600">Key table + KMS</text><text x="44" y="292" fill="#6b7686">case ↔ pseudonym map</text><text x="44" y="308" fill="#6b7686">never leaves the CHU</text>
+            <rect x="250" y="56" width="170" height="58" rx="6" fill="#fff" stroke="#1c4e80" stroke-width="1.5"/><text x="264" y="80" font-weight="600">Caddy gateway</text><text x="264" y="98" fill="#6b7686">TLS 1.3, HSTS</text>
+            <rect x="250" y="150" width="170" height="58" rx="6" fill="#fff" stroke="#1c4e80" stroke-width="1.5"/><text x="264" y="174" font-weight="600">Workbench API</text><text x="264" y="192" fill="#6b7686">RBAC, audit, OpenSlide</text>
+            <rect x="250" y="250" width="170" height="70" rx="6" fill="#fff" stroke="#cdd2da"/><text x="264" y="274" font-weight="600">SQLite + backups</text><text x="264" y="292" fill="#6b7686">accounts, audit, ROIs</text><text x="264" y="308" fill="#6b7686">encrypted backups</text>
+            <rect x="465" y="150" width="165" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="479" y="174" font-weight="600">Pseudonymiser</text><text x="479" y="192" fill="#6b7686">strip tags, label, macro</text>
+            <rect x="720" y="56" width="170" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="734" y="80" font-weight="600">Slurm scheduler</text><text x="734" y="98" fill="#6b7686">batch jobs</text>
+            <rect x="905" y="56" width="170" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="919" y="80" font-weight="600">Apptainer job</text><text x="919" y="98" fill="#6b7686">batch_analysis.py</text>
+            <rect x="720" y="140" width="355" height="50" rx="6" fill="#fff" stroke="#cdd2da"/><text x="734" y="170" font-weight="600">Scratch: pseudonymised TIFFs only</text>
+            <rect x="720" y="272" width="170" height="58" rx="6" fill="#fff" stroke="#cdd2da"/><text x="734" y="296" font-weight="600">Browser GUI</text><text x="734" y="314" fill="#6b7686">tiles + ROI previews</text>
+          </g>
+          <g stroke="#3d4a5a" stroke-width="1.4" fill="none" marker-end="url(#arr)">
+            <path d="M115 114v34"/>
+            <path d="M200 179h48"/>
+            <path d="M335 114v34"/>
+            <path d="M335 208v40"/>
+            <path d="M420 179h43"/>
+            <path d="M630 172h88"/>
+            <path d="M805 140v-24"/>
+            <path d="M890 85h13"/>
+            <path d="M548 208V336H115V323" stroke-dasharray="4 3"/>
+            <path d="M720 300H440V100H423"/>
+          </g>
+          <g font-size="11" fill="#3d4a5a">
+            <text x="636" y="162">SSH / VPN</text>
+            <text x="640" y="196" fill="#6b3d05">metrics only ←</text>
+            <text x="262" y="348">pseudonym mapping → key table</text>
+            <text x="452" y="292">HTTPS · TLS 1.3</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="card flush">
+        <div class="card-head"><h2>Which data can legally go where?</h2></div>
+        <div class="table-wrap"><table class="data matrix">
+          <thead><tr><th>Data</th><th>CHU datacentre (HDS)</th><th>CCuB / MesoBFC</th><th>Commercial HDS cloud</th></tr></thead>
+          <tbody>
+            <tr><td>Identifiable slides, labels, vendor metadata</td><td class="yes">Yes — master store</td><td class="no">No</td><td class="cond">Only under HDS contract + DPO</td></tr>
+            <tr><td>Re-identification key table</td><td class="yes">Yes — locked</td><td class="no">No</td><td class="no">No</td></tr>
+            <tr><td>Pseudonymised pixel pyramids</td><td class="yes">Yes</td><td class="cond">After DPO decision</td><td class="yes">Yes (EU residency)</td></tr>
+            <tr><td>Extracted metrics (CSV/JSON)</td><td class="yes">Yes</td><td class="yes">Yes (temporary)</td><td class="yes">Yes</td></tr>
+            <tr><td>Audit log</td><td class="yes">Yes — append-only</td><td class="no">No</td><td class="yes">Yes (encrypted)</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="cols-2">
+        <div class="card">
+          <h2>Implemented controls</h2>
+          <ul class="feature-list">
+            <li>Passwords hashed with scrypt (salted); 12-character minimum</li>
+            <li>Roles: administrator, clinician, researcher — checked on every API call</li>
+            <li>Session tokens stored as SHA-256 hashes; HttpOnly, SameSite=Strict, Secure on HTTPS</li>
+            <li>Origin + custom-header check on every write (CSRF), strict Content-Security-Policy</li>
+            <li>Login and registration rate limiting; transfer size and concurrency limits</li>
+            <li>Audit of logins, opens, analyses, exports, annotation changes and account decisions</li>
+            <li>Pseudonymisation to a clean TIFF pyramid with review and SHA-256 fingerprint</li>
+            <li>AES-256-GCM encrypted backups (<code>backup.py</code>), key held outside the data volume</li>
+            <li>CI: unit tests, pip-audit dependency scan, Bandit static analysis, container scan</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>STRIDE threat model</h2>
+          <table class="data small">
+            <thead><tr><th>Threat</th><th>Mitigation</th></tr></thead>
+            <tbody>
+              <tr><td>Spoofing</td><td>scrypt, approval workflow, rate limits; MFA via hospital IdP</td></tr>
+              <tr><td>Tampering</td><td>server-side checks, read-only sources, SHA-256 of derivatives</td></tr>
+              <tr><td>Repudiation</td><td>per-user audit trail, CSV export to SIEM</td></tr>
+              <tr><td>Information disclosure</td><td>TLS 1.3, encryption at rest, pseudonymisation, export role</td></tr>
+              <tr><td>Denial of service</td><td>ROI 2048 px cap, upload limits, two transfer slots</td></tr>
+              <tr><td>Elevation of privilege</td><td>role checks per route, session revocation, non-root container</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>
