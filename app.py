@@ -140,7 +140,8 @@ def pick_windows_file():
 
 
 def synthetic(level, x, y, w, h):
-    width, height, step = DEMO_LEVELS[level]
+    width, height, _ = DEMO_LEVELS[0]   # the tissue shape is defined in level-0 coordinates
+    step = DEMO_LEVELS[level][2]
     xx = (x + np.arange(w)[None, :] + .5) * step
     yy = (y + np.arange(h)[:, None] + .5) * step
     contour = ((xx-width*.51)/(width*.44))**2 + ((yy-height*.51)/(height*.42))**2
