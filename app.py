@@ -85,9 +85,11 @@ def init_db(path):
             for item in sorted(folder.iterdir()):
                 if item == PUBLIC_SAMPLE or item.suffix.lower() not in WSI_EXTENSIONS:
                     continue
+                label = (f"Course dataset (professor) · {item.stem}" if folder.name == "dataset"
+                         else f"{item.stem} (public test slide)")
                 db.execute("""INSERT INTO slides VALUES (?,?,?)
-                              ON CONFLICT(id) DO UPDATE SET path=excluded.path""",
-                           ("pub-" + hashlib.sha1(item.name.encode(), usedforsecurity=False).hexdigest()[:10], item.name, str(item)))
+                              ON CONFLICT(id) DO UPDATE SET path=excluded.path, name=excluded.name""",
+                           ("pub-" + hashlib.sha1(item.name.encode(), usedforsecurity=False).hexdigest()[:10], label, str(item)))
 
 
 def slide_mpp(slide):
@@ -513,9 +515,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def public(self, path):
         if path == "/api/config":
-            self.json({"demo": self.server.demo, "demo_password": self.server.demo_password if self.server.demo else None,
-                       "demo_users": [u for u, _ in DEMO_USERS] if self.server.demo else [],
-                       "version": VERSION})
+            self.json({"version": VERSION})
             return
         if path == "/assets/hero.jpg":
             self.send_data(hero_image(), "image/jpeg", headers={"Cache-Control": "max-age=3600"})
@@ -555,7 +555,7 @@ class Handler(BaseHTTPRequestHandler):
                     WHERE ? = 'admin'
                        OR NOT EXISTS (SELECT 1 FROM restricted_slides WHERE slide=slides.id)
                        OR EXISTS (SELECT 1 FROM slide_grants WHERE slide=slides.id AND username=?)
-                    ORDER BY rowid
+                    ORDER BY name NOT LIKE 'Course dataset%', rowid
                     """, (self.role, self.actor))]
             self.json({"actor": self.actor, "role": self.role, "slides": slides,
                        "s3": bool(storage.s3_config()[0]), "desktop": self.server.desktop,

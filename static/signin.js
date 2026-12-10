@@ -72,34 +72,3 @@ registerForm.addEventListener("submit", async (event) => {
 
 // Already signed in? Go straight to the workspace.
 fetch("/api/me", { credentials: "same-origin" }).then((r) => { if (r.ok) location.href = "/workspace"; }).catch(() => {});
-
-fetch("/api/config").then((r) => r.json()).then((config) => {
-  if (!config.demo) return;
-  const rows = $("demo-rows");
-  for (const user of config.demo_users) {
-    const tr = document.createElement("tr");
-    const name = document.createElement("td");
-    name.innerHTML = `<code></code>`;
-    name.firstChild.textContent = user;
-    const action = document.createElement("td");
-    action.className = "r";
-    const use = document.createElement("button");
-    use.type = "button";
-    use.className = "sm";
-    use.textContent = "Use";
-    use.addEventListener("click", () => {
-      showForm(false);
-      loginForm.username.value = user;
-      loginForm.password.value = config.demo_password;
-      loginForm.querySelector("button").focus();
-    });
-    action.append(use);
-    tr.append(name, action);
-    rows.append(tr);
-  }
-  const pw = document.createElement("tr");
-  pw.innerHTML = `<td colspan="2" class="small muted">Password: <code></code></td>`;
-  pw.querySelector("code").textContent = config.demo_password;
-  rows.append(pw);
-  $("demo-box").hidden = false;
-}).catch(() => {});
