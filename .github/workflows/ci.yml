@@ -44,20 +44,22 @@ jobs:
       id-token: write   # keyless signing with Sigstore
     steps:
       - uses: actions/checkout@v4
+      - name: Image name (registry paths must be lowercase)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/wsi-workbench:${GITHUB_SHA}" >> "$GITHUB_ENV"
       - name: Build image
-        run: docker build -t ghcr.io/${{ github.repository_owner }}/wsi-workbench:${{ github.sha }} .
+        run: docker build -t "$IMAGE" .
       - name: Scan image (Trivy, fail on critical)
         run: >
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image
           --severity CRITICAL --ignore-unfixed --exit-code 1
-          ghcr.io/${{ github.repository_owner }}/wsi-workbench:${{ github.sha }}
+          "$IMAGE"
       - name: Push and sign release images
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push ghcr.io/${{ github.repository_owner }}/wsi-workbench:${{ github.sha }}
+          docker push "$IMAGE"
       - uses: sigstore/cosign-installer@v3
         if: startsWith(github.ref, 'refs/tags/v')
       - name: Sign image (cosign keyless)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: cosign sign --yes ghcr.io/${{ github.repository_owner }}/wsi-workbench:${{ github.sha }}
+        run: cosign sign --yes "$IMAGE"
